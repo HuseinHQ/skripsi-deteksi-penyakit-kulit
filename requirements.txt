@@ -1,0 +1,5 @@
+fastapi[standard]
+tensorflow
+pillow
+python-multipart
+split-folders

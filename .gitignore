@@ -1,0 +1,22 @@
+# Virtual Environment
+env/
+venv/
+ENV/
+
+# Dataset (Abaikan semua folder data gambar)
+data/dataset*/
+
+# Model AI (Abaikan hasil export model yang berukuran besar)
+model_training/*.h5
+model_training/*.tflite
+
+# File sampah bawaan sistem operasi
+.DS_Store
+Thumbs.db
+.history
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
