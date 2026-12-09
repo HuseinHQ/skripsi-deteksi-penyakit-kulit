@@ -1,37 +1,91 @@
-import tensorflow as tf
-from tensorflow.keras.applications import Xception
-from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout
-from tensorflow.keras.models import Model
-from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping
 import os
+import sys
 import ssl
 
-# Tambahkan baris ini untuk mematikan wajib SSL di macOS
+# ==========================================
+# SETUP CUDA PATHS (BEFORE importing TensorFlow)
+# ==========================================
+cuda_path_variants = [
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cuda_runtime/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cudnn/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cublas/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cuda_cupti/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cufft/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/curand/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cusolver/lib",
+    "/home/husein/.local/lib/python3.10/site-packages/nvidia/cusparse/lib",
+]
+
+existing_ld_lib_path = os.environ.get('LD_LIBRARY_PATH', '')
+new_ld_lib_path = ':'.join([p for p in cuda_path_variants if os.path.exists(p)])
+os.environ['LD_LIBRARY_PATH'] = f"{new_ld_lib_path}:{existing_ld_lib_path}" if new_ld_lib_path else existing_ld_lib_path
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+
+import tensorflow as tf
+from tensorflow.keras.applications import Xception
+from tensorflow.keras.applications.xception import preprocess_input
+from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout, Input
+from tensorflow.keras.layers import RandomFlip, RandomRotation, RandomZoom, RandomBrightness, RandomContrast
+from tensorflow.keras.models import Model
+from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
+
+tf.get_logger().setLevel('ERROR')
 ssl._create_default_https_context = ssl._create_unverified_context
 
 # ==========================================
-# 1. KONFIGURASI AWAL (Environment Setup)
+# GPU/CUDA DETECTION
 # ==========================================
-# Ganti dengan skenario folder yang ingin kamu uji (misal: dataset_70_15_15)
-DATASET_DIR = "../data/dataset_1_1_1" 
-IMG_SIZE = (299, 299) # Standar baku untuk arsitektur Xception
-BATCH_SIZE = 32       # RTX 3060 sangat kuat untuk memproses 32 gambar sekaligus
-EPOCHS = 20           # Jumlah putaran maksimal belajar
+print("=" * 60)
+print("🔍 DETECTING GPU/CUDA SETUP")
+print("=" * 60)
+
+gpus = tf.config.list_physical_devices('GPU')
+if gpus:
+    print(f"✓ GPU Detected: {len(gpus)} GPU(s) found")
+    for gpu in gpus:
+        tf.config.experimental.set_memory_growth(gpu, True)
+    print("✓ GPU Memory Growth: ENABLED")
+else:
+    print("⚠️ NO GPU DETECTED - Training di CPU")
+
+print("=" * 60 + "\n")
+
+# ==========================================
+# 1. KONFIGURASI AWAL
+# ==========================================
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATASET_CHOICE = "dataset_80_10_10_clean"  # split tanpa kebocoran (data/split_clean.py)
+DATASET_DIR = os.path.join(PROJECT_ROOT, "data", DATASET_CHOICE)
+
+IMG_SIZE = (299, 299)
+BATCH_SIZE = 32
+
+# Dua tahap training (kunci agar akurasi naik jauh):
+# Tahap 1: Latih "kepala" klasifikasi dengan base model dibekukan
+# Tahap 2: Fine-tuning — buka base model, latih dengan learning rate kecil
+EPOCHS_HEAD = 15          # Tahap 1: cukup 15 epoch (kalau mentok, EarlyStopping berhenti)
+EPOCHS_FINETUNE = 15      # Tahap 2: fine-tuning lebih lama agar fitur lebih beradaptasi
+HEAD_LR = 1e-3            # Learning rate tahap 1
+FINE_TUNE_LR = 1e-5       # Learning rate tahap 2 (kecil agar tidak merusak bobot)
+FINE_TUNE_AT = 80         # Buka layer base model mulai dari layer ke-80 (lebih banyak layer)
+
+# Path absolut untuk menyimpan model & daftar kelas
+# (nama v3 = dilatih pada split bersih; v2 lama tidak tertimpa)
+MODEL_SAVE_PATH = os.path.join(PROJECT_ROOT, "model", "model_kulit_xception_v3.keras")
+CLASS_NAMES_PATH = os.path.join(PROJECT_ROOT, "model", "class_names.txt")
 
 print(f"Mulai menyiapkan data dari folder: {DATASET_DIR}")
 
 # ==========================================
-# 2. MEMUAT DATASET (Data Loading)
+# 2. MEMUAT DATASET & OPTIMASI PIPELINE
 # ==========================================
-# Memuat data latih (Train)
 train_dataset = tf.keras.preprocessing.image_dataset_from_directory(
     f"{DATASET_DIR}/train",
     image_size=IMG_SIZE,
     batch_size=BATCH_SIZE,
-    label_mode='categorical' # Karena ada lebih dari 2 penyakit
+    label_mode='categorical'
 )
 
-# Memuat data validasi (Validation)
 val_dataset = tf.keras.preprocessing.image_dataset_from_directory(
     f"{DATASET_DIR}/val",
     image_size=IMG_SIZE,
@@ -39,67 +93,186 @@ val_dataset = tf.keras.preprocessing.image_dataset_from_directory(
     label_mode='categorical'
 )
 
-# Mengambil jumlah penyakit kulit secara dinamis berdasarkan jumlah folder
+test_dataset = tf.keras.preprocessing.image_dataset_from_directory(
+    f"{DATASET_DIR}/test",
+    image_size=IMG_SIZE,
+    batch_size=BATCH_SIZE,
+    label_mode='categorical',
+    shuffle=False  # Test tidak perlu diacak agar evaluasi konsisten
+)
+
 num_classes = len(train_dataset.class_names)
 print(f"Ditemukan {num_classes} kelas penyakit: {train_dataset.class_names}")
+
+# Simpan daftar kelas untuk dipakai server inference nanti
+with open(CLASS_NAMES_PATH, "w") as f:
+    f.write("\n".join(train_dataset.class_names))
+print(f"✓ Daftar kelas disimpan ke: {CLASS_NAMES_PATH}")
+
+AUTOTUNE = tf.data.AUTOTUNE
+train_dataset = train_dataset.prefetch(buffer_size=AUTOTUNE)
+val_dataset = val_dataset.prefetch(buffer_size=AUTOTUNE)
+test_dataset = test_dataset.prefetch(buffer_size=AUTOTUNE)
 
 # ==========================================
 # 3. MEMBANGUN ARSITEKTUR MODEL (Xception)
 # ==========================================
-# Panggil pondasi Xception (Pre-trained dari Google)
+# Blok Data Augmentation (ringan — sesuai domain dermatologi)
+# Catatan: augmentasi geometri yang terlalu kuat (rotasi besar, flip vertikal)
+# justru menghilangkan fitur halus seperti tekstur & warna lesi kulit.
+# Dipakai augmentasi ringan + augmentasi warna yang justru membantu.
+data_augmentation = tf.keras.Sequential([
+    RandomFlip("horizontal"),       # Hanya flip horizontal (natural)
+    RandomRotation(0.1),            # Rotasi ringan ±36°
+    RandomZoom(0.1),                # Zoom ringan
+    RandomBrightness(0.1),          # Variasi kecerahan (warna penting utk kulit)
+    RandomContrast(0.1),            # Variasi kontras
+], name="data_augmentation")
+
 base_model = Xception(
-    weights='imagenet', # Gunakan "otak" yang sudah belajar jutaan gambar
-    include_top=False,  # Buang bagian penentu kelas aslinya
+    weights='imagenet',
+    include_top=False,
     input_shape=(299, 299, 3)
 )
+base_model.trainable = False  # Freeze pretrained weights
 
-# Kunci pondasi agar tidak berubah saat awal belajar (Freeze)
-base_model.trainable = False
+inputs = Input(shape=(299, 299, 3))
 
-# Tambahkan "Kepala" baru khusus untuk penyakit kulitmu
-x = base_model.output
+# 1. Terapkan Augmentasi (hanya aktif saat training)
+x = data_augmentation(inputs)
+
+# 2. Preprocessing bawaan Xception (mengubah 0-255 menjadi -1 s/d 1)
+x = preprocess_input(x)
+
+# 3. Masukkan ke dalam Base Model
+#    (tanpa training=False, agar mode BatchNorm otomatis menyesuaikan
+#     dengan flag base_model.trainable — penting saat fine-tuning)
+x = base_model(x)
+
+# 4. Kepala Klasifikasi Kustom
 x = GlobalAveragePooling2D()(x)
 x = Dense(512, activation='relu')(x)
-x = Dropout(0.5)(x) # Mencegah over-fitting (model menghafal, bukan memahami)
-predictions = Dense(num_classes, activation='softmax')(x)
+x = Dropout(0.5)(x)
+outputs = Dense(num_classes, activation='softmax')(x)
 
-# Satukan pondasi dan kepala baru
-model = Model(inputs=base_model.input, outputs=predictions)
+model = Model(inputs=inputs, outputs=outputs)
 
 # ==========================================
-# 4. KOMPILASI & PENYIMPANAN OTOMATIS
+# 4. TAHAP 1 — LATIH KEPALA (Base Model Dibekukan)
 # ==========================================
 model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),
+    optimizer=tf.keras.optimizers.Adam(learning_rate=HEAD_LR),
     loss='categorical_crossentropy',
     metrics=['accuracy']
 )
 
-# Callback 1: Simpan model terbaik secara otomatis 
 checkpoint = ModelCheckpoint(
-    'model_kulit_xception.h5', 
-    monitor='val_accuracy', # Pantau nilai ujiannya
-    save_best_only=True,    # Hanya simpan kalau nilainya lebih baik dari putaran sebelumnya
+    MODEL_SAVE_PATH,
+    monitor='val_accuracy',
+    save_best_only=True,
     mode='max',
     verbose=1
 )
 
-# Callback 2: Berhenti belajar jika nilainya sudah tidak naik lagi selama 5 putaran
-early_stop = EarlyStopping(
+# Kurangi learning rate otomatis saat val_accuracy mulai mentok
+reduce_lr = ReduceLROnPlateau(
     monitor='val_accuracy',
-    patience=5, 
-    restore_best_weights=True
+    factor=0.3,       # Kalikan LR dengan 0.3 saat tidak ada perbaikan
+    patience=3,       # Tunggu 3 epoch tanpa perbaikan
+    min_lr=1e-7,
+    verbose=1
 )
 
-# ==========================================
-# 5. MULAI PROSES BELAJAR (Training)
-# ==========================================
-print("Memulai proses training...")
+early_stop = EarlyStopping(
+    monitor='val_accuracy',
+    patience=6,
+    restore_best_weights=True,
+    verbose=1
+)
+
+print("\n" + "=" * 60)
+print("🏋️ TAHAP 1: Melatih Kepala Klasifikasi (base model dibekukan)")
+print("=" * 60)
 history = model.fit(
     train_dataset,
     validation_data=val_dataset,
-    epochs=EPOCHS,
-    callbacks=[checkpoint, early_stop]
+    epochs=EPOCHS_HEAD,
+    callbacks=[checkpoint, early_stop, reduce_lr]
 )
 
-print("Training selesai! Model terbaik telah disimpan sebagai 'model_kulit_xception.h5'")
+# ==========================================
+# 5. TAHAP 2 — FINE-TUNING (Buka Base Model)
+# ==========================================
+print("\n" + "=" * 60)
+print("🔓 TAHAP 2: Fine-tuning (membuka base model)")
+print("=" * 60)
+
+# Buka base model mulai dari layer ke-FINE_TUNE_AT
+base_model.trainable = True
+for layer in base_model.layers[:FINE_TUNE_AT]:
+    layer.trainable = False
+
+# Jaga BatchNorm tetap dibekukan agar training stabil
+for layer in base_model.layers:
+    if isinstance(layer, tf.keras.layers.BatchNormalization):
+        layer.trainable = False
+
+trainable_count = sum(1 for l in base_model.layers if l.trainable)
+print(f"✓ {trainable_count} layer base model dibuka untuk fine-tuning")
+
+# Recompile dengan learning rate yang jauh lebih kecil
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=FINE_TUNE_LR),
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+# Callback baru untuk tahap fine-tuning
+checkpoint_ft = ModelCheckpoint(
+    MODEL_SAVE_PATH,
+    monitor='val_accuracy',
+    save_best_only=True,
+    mode='max',
+    # Hanya timpa model tahap 1 jika fine-tuning benar-benar lebih baik
+    initial_value_threshold=max(history.history['val_accuracy']),
+    verbose=1
+)
+
+reduce_lr_ft = ReduceLROnPlateau(
+    monitor='val_accuracy',
+    factor=0.3,
+    patience=3,
+    min_lr=1e-8,
+    verbose=1
+)
+
+early_stop_ft = EarlyStopping(
+    monitor='val_accuracy',
+    patience=6,
+    restore_best_weights=True,
+    verbose=1
+)
+
+history_ft = model.fit(
+    train_dataset,
+    validation_data=val_dataset,
+    epochs=EPOCHS_FINETUNE,
+    callbacks=[checkpoint_ft, early_stop_ft, reduce_lr_ft]
+)
+
+# ==========================================
+# 6. EVALUASI AKHIR PADA TEST SET
+# ==========================================
+print("\n" + "=" * 60)
+print("📊 EVALUASI AKHIR (Test Set)")
+print("=" * 60)
+# Evaluasi model TERBAIK yang tersimpan (bisa dari tahap 1 atau 2)
+model = tf.keras.models.load_model(MODEL_SAVE_PATH)
+test_loss, test_acc = model.evaluate(test_dataset, verbose=0)
+print(f"✓ Test Accuracy : {test_acc:.4f}")
+print(f"✓ Test Loss     : {test_loss:.4f}")
+
+print("\n" + "=" * 60)
+print(f"✅ Training selesai! Model terbaik disimpan di:")
+print(f"   {MODEL_SAVE_PATH}")
+print("=" * 60)

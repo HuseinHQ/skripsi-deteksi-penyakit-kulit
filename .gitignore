@@ -4,6 +4,7 @@ venv/
 ENV/
 
 # Dataset (Abaikan semua folder data gambar)
+data/dermnet/
 data/dataset*/
 
 # Model AI (Abaikan hasil export model yang berukuran besar)
