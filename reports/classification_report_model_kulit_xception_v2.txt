@@ -1,0 +1,42 @@
+============================================================
+LAPORAN KLASIFIKASI PER KELAS
+============================================================
+
+Model    : /home/husein/coding/skripsi-deteksi-penyakit-kulit/model/model_kulit_xception_v2.keras
+Dataset  : /home/husein/coding/skripsi-deteksi-penyakit-kulit/data/dataset_80_10_10
+Jumlah   : 5178 gambar
+
+Accuracy      : 0.5603
+Precision (w) : 0.5620
+Recall (w)    : 0.5603
+F1-Score (w)  : 0.5583
+
+                                                                    precision    recall  f1-score   support
+
+                                                  Acne and Rosacea     0.6753    0.7500    0.7107       244
+Actinic Keratosis Basal Cell Carcinoma and other Malignant Lesions     0.5551    0.5755    0.5651       245
+                                                 Atopic Dermatitis     0.5771    0.4353    0.4963       232
+                                                   Bullous Disease     0.6614    0.5841    0.6203       214
+                Cellulitis Impetigo and other Bacterial Infections     0.4876    0.5291    0.5075       223
+                                                            Eczema     0.4237    0.5092    0.4625       218
+                                      Exanthems and Drug Eruptions     0.4192    0.3756    0.3962       221
+                        Hair Loss Alopecia and other Hair Diseases     0.6437    0.7814    0.7059       215
+                                         Herpes HPV and other STDs     0.6111    0.6083    0.6097       217
+                      Light Diseases and Disorders of Pigmentation     0.5187    0.4311    0.4709       225
+                        Lupus and other Connective Tissue diseases     0.4541    0.3801    0.4138       221
+                               Melanoma Skin Cancer Nevi and Moles     0.6250    0.5310    0.5742       226
+                                Nail Fungus and other Nail Disease     0.8073    0.7416    0.7731       209
+                           Poison Ivy and other Contact Dermatitis     0.6848    0.5860    0.6316       215
+                      Psoriasis Lichen Planus and related diseases     0.4224    0.4661    0.4432       251
+             Scabies Lyme Disease and other Infestations and Bites     0.6070    0.5648    0.5851       216
+                      Seborrheic Keratoses and other Benign Tumors     0.5302    0.5516    0.5407       223
+                                                  Systemic Disease     0.3077    0.2869    0.2969       237
+            Tinea Ringworm Candidiasis and other Fungal Infections     0.4825    0.4889    0.4857       225
+                                                   Urticaria Hives     0.7302    0.8679    0.7931       212
+                                                   Vascular Tumors     0.6872    0.6204    0.6521       216
+                                                        Vasculitis     0.6233    0.6495    0.6362       214
+                        Warts Molluscum and other Viral Infections     0.4692    0.6178    0.5333       259
+
+                                                          accuracy                         0.5603      5178
+                                                         macro avg     0.5654    0.5623    0.5610      5178
+                                                      weighted avg     0.5620    0.5603    0.5583      5178

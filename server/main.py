@@ -8,12 +8,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.path.join(PROJECT_ROOT, "model")
-# Model terbaik yang ada; bisa dioverride lewat env MODEL_PATH
-MODEL_PATH = os.environ.get("MODEL_PATH") or next(
-    p for p in (os.path.join(MODEL_DIR, f) for f in
-                ("model_kulit_xception_v3_ft.keras", "model_kulit_xception_v3.keras"))
-    if os.path.exists(p)
-)
+# Model utama skripsi (Xception v4); bisa dioverride lewat env MODEL_PATH
+MODEL_PATH = os.environ.get("MODEL_PATH") or os.path.join(MODEL_DIR, "model_kulit_xception_v4.keras")
 IMG_SIZE = (299, 299)
 MAX_BYTES = 10 * 1024 * 1024  # 10 MB
 

@@ -21,3 +21,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+# Model hasil training & log (besar)
+*.keras
+*.log
