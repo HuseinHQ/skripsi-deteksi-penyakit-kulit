@@ -15,6 +15,7 @@ with open(img, "rb") as f:
 assert r.status_code == 200, r.text
 body = r.json()
 assert body["prediksi"] in CLASS_NAMES and len(body["top_k"]) == 3
+assert body["model_version"].endswith(".keras")
 assert 0 <= body["confidence"] <= 1
 print("✓ gambar valid:", body["prediksi"], body["confidence"])
 

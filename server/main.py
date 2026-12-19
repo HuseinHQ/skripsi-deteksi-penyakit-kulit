@@ -50,4 +50,4 @@ def predict_image(file: UploadFile = File(...), top_k: int = 3):
     top = np.argsort(probs)[::-1][:max(1, min(top_k, len(CLASS_NAMES)))]
     predictions = [{"kelas": CLASS_NAMES[i], "probabilitas": round(float(probs[i]), 4)} for i in top]
     return {"prediksi": predictions[0]["kelas"], "confidence": predictions[0]["probabilitas"],
-            "top_k": predictions}
+            "top_k": predictions, "model_version": os.path.basename(MODEL_PATH)}
