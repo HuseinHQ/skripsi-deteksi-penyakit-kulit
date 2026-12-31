@@ -1,0 +1,8 @@
+# Hanya untuk menjalankan server (training: requirements.txt di root).
+# Versi dikunci sama dengan yang dipakai menguji model.
+tensorflow-cpu==2.21.0
+keras==3.12.4
+numpy==2.2.6
+fastapi==0.141.1
+uvicorn==0.52.3
+python-multipart==0.0.32

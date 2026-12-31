@@ -1,0 +1,6 @@
+# Abaikan semuanya (dataset, model lain, .env), lalu izinkan hanya yang dibutuhkan server.
+*
+!server/main.py
+!server/requirements.txt
+!model/class_names.txt
+!model/model_kulit_xception_v4.keras
