@@ -169,6 +169,16 @@ def main():
     print(f"   Recall (w)    : {rec:.4f}")
     print(f"   F1-Score (w)  : {f1:.4f}")
 
+    # Web menampilkan 3 kemungkinan teratas dan memberi peringatan jika keyakinan < 50%
+    top3 = float(np.mean([t in p for t, p in zip(y_true, np.argsort(y_prob, axis=1)[:, -3:])]))
+    yakin = y_prob.max(axis=1) >= 0.5
+    benar = y_true == y_pred
+    acc_yakin = float(benar[yakin].mean()) if yakin.any() else 0.0
+    acc_ragu = float(benar[~yakin].mean()) if (~yakin).any() else 0.0
+    print(f"   Top-3 Accuracy: {top3:.4f}")
+    print(f"   Keyakinan >=50%: {yakin.sum()} gambar, akurasi {acc_yakin:.4f}")
+    print(f"   Keyakinan < 50%: {(~yakin).sum()} gambar, akurasi {acc_ragu:.4f}")
+
     # ==========================================
     # CLASSIFICATION REPORT
     # ==========================================
@@ -259,6 +269,9 @@ def main():
         "precision_weighted": float(prec),
         "recall_weighted": float(rec),
         "f1_weighted": float(f1),
+        "top3_accuracy": top3,
+        "confident": {"threshold": 0.5, "n": int(yakin.sum()), "accuracy": acc_yakin},
+        "unsure": {"n": int((~yakin).sum()), "accuracy": acc_ragu},
         "per_class_accuracy": {cn: float(a) for cn, a in zip(class_names, per_class_acc)},
         "confusion_matrix": cm.tolist(),
     }
