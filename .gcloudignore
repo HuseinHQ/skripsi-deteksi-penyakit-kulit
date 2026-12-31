@@ -1,0 +1,13 @@
+# File yang diunggah ke Google Cloud saat deploy. Harus ada: tanpa file ini gcloud
+# memakai .gitignore, sehingga model (*.keras) tidak ikut terunggah.
+/*
+!/Dockerfile
+!/.dockerignore
+!/server/
+/server/*
+!/server/main.py
+!/server/requirements.txt
+!/model/
+/model/*
+!/model/class_names.txt
+!/model/model_kulit_xception_v4.keras
