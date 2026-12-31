@@ -1,11 +1,16 @@
 # Virtual Environment
 env/
 venv/
+.venv*/
+
+# Rahasia (INFERENCE_API_KEY)
+.env
 ENV/
 
 # Dataset (Abaikan semua folder data gambar)
 data/dermnet/
 data/dataset*/
+data/uji_clip/
 
 # Model AI (Abaikan hasil export model yang berukuran besar)
 model_training/*.h5
